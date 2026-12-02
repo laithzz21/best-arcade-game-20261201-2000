@@ -3,8 +3,10 @@
 // and its ES modules, no library and no network request), and the program hands it in. It copies
 // game/ and screenshots/ from beside this file to /output and writes /output/dossier.json, the
 // summary the judge reads, with the vendored make.fun library. The game: a complete 2D canvas
-// arcade shooter — steer a neon ship, blast rocks that split when shot, dodge hunter drones
-// that shoot back, grab shield, rapid-fire and extra-ship orbs, and clear wave after wave.
+// arcade shooter — steer a neon ship with an engine trail, blast tinted rocks that split when
+// shot, dodge hunter drones that shoot back, grab shield, rapid-fire and extra-ship orbs,
+// chain kills into a combo multiplier (up to x5), and clear wave after wave over a layered
+// nebula sky. Waves scatter across the whole field at once, so the fight starts immediately.
 // Put your 3 or 4 PNG or JPEG screenshots in screenshots/ (the first by name is the cover) and
 // run it.
 //
