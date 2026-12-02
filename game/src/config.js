@@ -12,7 +12,7 @@ export const WAVE_GAP = 2.2;
 export const START_LIVES = 3;
 
 export const SHIP = {
-  radius: 16,
+  radius: 19,
   /** Pixels per second at full tilt. */
   speed: 460,
   /** Seconds of acceleration smoothing, so the ship glides instead of snapping. */
@@ -28,16 +28,16 @@ export const SHIP = {
 };
 
 export const BULLET = {
-  radius: 4,
-  speed: 780,
+  radius: 5,
+  speed: 820,
   /** Enemy bullets are slower, so the player can thread between them. */
-  enemySpeed: 260,
+  enemySpeed: 270,
 };
 
 export const ASTEROID = {
   /** Points by size: large, medium, small. */
   score: [50, 100, 200],
-  radius: [52, 32, 18],
+  radius: [60, 38, 22],
   /** Base drift speed by size; waves add a little more. */
   speed: [70, 105, 150],
   /** How many pieces a rock of this size breaks into when shot (large -> 2 medium, medium -> 2 small). */
@@ -45,7 +45,7 @@ export const ASTEROID = {
 };
 
 export const DRONE = {
-  radius: 18,
+  radius: 23,
   hp: 2,
   score: 300,
   speed: 130,
@@ -56,12 +56,15 @@ export const DRONE = {
 };
 
 export const POWERUP = {
-  radius: 14,
+  radius: 18,
   /** Seconds a dropped power-up drifts before it fades out. */
-  lifeSeconds: 9,
+  lifeSeconds: 10,
   /** One in this many destroyed rocks drops something. */
-  dropChance: 1 / 9,
+  dropChance: 1 / 7,
 };
+
+/** Kills chained inside this window raise the score multiplier (x1 up to x5). */
+export const COMBO = { windowSeconds: 3.5, maxMultiplier: 5 };
 
 export const SCORE = {
   waveClear: 250,
@@ -70,21 +73,29 @@ export const SCORE = {
 };
 
 export const PALETTE = {
-  panel: 'rgba(8, 10, 26, 0.78)',
-  panelEdge: '#2e3a6e',
-  text: '#eef1ff',
-  muted: '#9aa5d6',
-  cyan: '#37f4ff',
-  magenta: '#ff4fd8',
-  gold: '#ffd94a',
-  green: '#5dffa0',
-  red: '#ff4f6d',
-  ship: '#37f4ff',
-  bullet: '#b8fbff',
-  enemyBullet: '#ff7a9e',
-  rock: '#b9a7ff',
-  drone: '#ff4fd8',
+  panel: 'rgba(10, 14, 42, 0.88)',
+  panelEdge: '#4d63d8',
+  text: '#ffffff',
+  muted: '#b9c4ff',
+  cyan: '#2ee9ff',
+  magenta: '#ff3fd4',
+  gold: '#ffe14a',
+  green: '#3dff8e',
+  red: '#ff4160',
+  ship: '#2ee9ff',
+  bullet: '#d9fdff',
+  enemyBullet: '#ff5c8a',
+  rock: '#c9b8ff',
+  drone: '#ff3fd4',
 };
+
+/** Rock tints cycled by the seeded random, so a wave reads violet / teal / amber at a glance. */
+export const ROCK_TINTS = [
+  { edge: '#c9b8ff', fill: 'rgba(88, 58, 190, 0.88)', crater: 'rgba(225, 214, 255, 0.55)' },
+  { edge: '#3fe8d8', fill: 'rgba(10, 105, 115, 0.88)', crater: 'rgba(190, 255, 248, 0.5)' },
+  { edge: '#ffb84d', fill: 'rgba(150, 82, 16, 0.88)', crater: 'rgba(255, 230, 190, 0.55)' },
+  { edge: '#ff7ad9', fill: 'rgba(140, 28, 110, 0.88)', crater: 'rgba(255, 205, 240, 0.5)' },
+];
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 

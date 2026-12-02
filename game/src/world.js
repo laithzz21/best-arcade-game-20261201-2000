@@ -1,7 +1,7 @@
 // The whole game state and its rules: one ship, bullets, rocks that split when shot, drones
 // that weave and shoot back, power-ups, waves, score and lives. The renderer only paints
 // what is here; the screenshot pilot only feeds it inputs. Nothing here touches the DOM.
-import { ASTEROID, BULLET, DRONE, FIELD, POWERUP, SCORE, SHIP, START_LIVES, WAVE_GAP } from './config.js';
+import { ASTEROID, BULLET, COMBO, DRONE, FIELD, POWERUP, ROCK_TINTS, SCORE, SHIP, START_LIVES, WAVE_GAP } from './config.js';
 
 export const EVENT_SHOT = 1;
 export const EVENT_ROCK = 2;
@@ -33,6 +33,7 @@ function spawnRock(world, size, x, y, vx, vy) {
     angle: world.random.range(0, TAU),
     spin: world.random.range(-1.2, 1.2),
     outline: makeOutline(world.random, 9 + size * 2),
+    tint: world.random.pick(ROCK_TINTS),
     flash: 0,
   });
 }
@@ -40,14 +41,26 @@ function spawnRock(world, size, x, y, vx, vy) {
 export function spawnWave(world, wave) {
   const rocks = 4 + wave;
   for (let i = 0; i < rocks; i += 1) {
-    // Start above the top edge, spread across the width, drifting down.
-    spawnRock(world, 0, world.random.range(60, FIELD.width - 60), world.random.range(-260, -60));
+    // Scatter the wave across the whole field at once (classic-arcade style), but never
+    // on top of the ship: try a few seeded spots and keep the first one safely clear.
+    // A wave that only trickles in from above the top edge leaves most of the screen
+    // empty for its first seconds; this way the fight is on from the banner.
+    let x = world.random.range(90, FIELD.width - 90);
+    let y = world.random.range(120, FIELD.height - 190);
+    for (let tries = 0; tries < 12; tries += 1) {
+      if (Math.hypot(x - world.ship.x, y - world.ship.y) > 320) break;
+      x = world.random.range(90, FIELD.width - 90);
+      y = world.random.range(120, FIELD.height - 190);
+    }
+    const a = world.random.range(0, TAU);
+    const speed = ASTEROID.speed[0] * world.random.range(0.7, 1.25);
+    spawnRock(world, 0, x, y, Math.cos(a) * speed, Math.sin(a) * speed * 0.75 + 26);
   }
   const drones = wave >= DRONE.firstWave ? 1 + Math.floor((wave - DRONE.firstWave) / 2) : 0;
   for (let i = 0; i < drones; i += 1) {
     world.drones.push({
-      x: world.random.range(120, FIELD.width - 120),
-      y: world.random.range(-160, -60),
+      x: world.random.range(140, FIELD.width - 140),
+      y: world.random.range(110, 230),
       vx: 0,
       vy: DRONE.speed * 0.6,
       hp: DRONE.hp,
@@ -73,6 +86,11 @@ export function createWorld(random) {
     drones: [],
     powerups: [],
     particles: [],
+    rings: [],
+    popups: [],
+    combo: 1,
+    comboChain: 0,
+    comboTimer: 0,
     stars: [],
     score: 0,
     lives: START_LIVES,
@@ -89,12 +107,14 @@ export function createWorld(random) {
     messageTime: 0,
     shake: 0,
   };
-  for (let i = 0; i < 90; i += 1) {
+  const starColors = ['#ffffff', '#bfe9ff', '#ffe9b8', '#ffc7ec', '#b8ffd9'];
+  for (let i = 0; i < 260; i += 1) {
     world.stars.push({
       x: random.range(0, FIELD.width),
       y: random.range(0, FIELD.height),
       z: random.range(0.3, 1),
       twinkle: random.range(0, TAU),
+      color: random.pick(starColors),
     });
   }
   return world;
@@ -109,17 +129,37 @@ export function resetWorld(world) {
 function burst(world, x, y, color, count, speed) {
   for (let i = 0; i < count; i += 1) {
     const a = world.random.range(0, TAU);
-    const s = world.random.range(speed * 0.3, speed);
+    const s = world.random.range(speed * 0.25, speed);
+    const life = world.random.range(0.5, 1.3);
     world.particles.push({
       x, y,
       vx: Math.cos(a) * s,
       vy: Math.sin(a) * s,
-      life: world.random.range(0.35, 0.9),
-      maxLife: 0.9,
-      size: world.random.range(2, 5),
+      life,
+      maxLife: life,
+      size: world.random.range(2.5, 6.5),
       color,
     });
   }
+  // A shockwave ring, so a kill reads as an explosion even a beat later.
+  world.rings.push({ x, y, radius: 8, speed: speed * 0.55, life: 0.32, maxLife: 0.32, color });
+}
+
+/** Award points through the combo chain: every four chained kills raise the
+ *  multiplier (x1 up to x5); a lull of a few seconds resets the chain. */
+function award(world, base, x, y, color) {
+  world.comboChain = (world.comboChain || 0) + 1;
+  world.combo = Math.min(COMBO.maxMultiplier, 1 + Math.floor(world.comboChain / 4));
+  world.comboTimer = COMBO.windowSeconds;
+  const points = base * world.combo;
+  world.score += points;
+  world.popups.push({
+    x, y,
+    text: world.combo > 1 ? `+${points}  x${world.combo}` : `+${points}`,
+    life: 1.0,
+    maxLife: 1.0,
+    color,
+  });
 }
 
 function dropPowerup(world, x, y) {
@@ -135,8 +175,9 @@ function dropPowerup(world, x, y) {
 }
 
 function destroyRock(world, rock, events) {
-  world.score += ASTEROID.score[rock.size];
-  burst(world, rock.x, rock.y, '#b9a7ff', 10 + rock.size * 4, 220);
+  award(world, ASTEROID.score[rock.size], rock.x, rock.y, rock.tint ? rock.tint.edge : '#c9b8ff');
+  burst(world, rock.x, rock.y, rock.tint ? rock.tint.edge : '#c9b8ff', 22 + rock.size * 8, 300);
+  burst(world, rock.x, rock.y, '#ffffff', 8, 180);
   dropPowerup(world, rock.x, rock.y);
   const split = ASTEROID.splits[rock.size];
   for (let i = 0; i < split; i += 1) {
@@ -151,8 +192,12 @@ function destroyRock(world, rock, events) {
 }
 
 function killShip(world, events) {
-  burst(world, world.ship.x, world.ship.y, '#37f4ff', 46, 340);
-  burst(world, world.ship.x, world.ship.y, '#ff4fd8', 26, 240);
+  burst(world, world.ship.x, world.ship.y, '#2ee9ff', 70, 420);
+  burst(world, world.ship.x, world.ship.y, '#ff3fd4', 44, 300);
+  burst(world, world.ship.x, world.ship.y, '#ffe14a', 30, 240);
+  world.combo = 1;
+  world.comboChain = 0;
+  world.comboTimer = 0;
   world.ship.alive = false;
   world.shake = 0.5;
   world.lives -= 1;
@@ -183,6 +228,23 @@ function stepShip(world, dt, input) {
   ship.y = Math.max(FIELD.height * 0.35, Math.min(FIELD.height - SHIP.radius - 8, ship.y));
   ship.thrust = Math.hypot(mx, my) > 0 ? 1 : 0;
   ship.angle = -Math.PI / 2 + Math.max(-0.5, Math.min(0.5, ship.vx / 900));
+  // Engine trail: a short comet of sparks behind the ship whenever it is under power,
+  // so motion is visible in a still frame as well as in play.
+  if (ship.thrust) {
+    for (let i = 0; i < 2; i += 1) {
+      const life = world.random.range(0.25, 0.55);
+      world.particles.push({
+        x: ship.x + world.random.range(-5, 5),
+        y: ship.y + SHIP.radius + 4,
+        vx: -ship.vx * 0.25 + world.random.range(-24, 24),
+        vy: world.random.range(90, 170),
+        life,
+        maxLife: life,
+        size: world.random.range(2.5, 5),
+        color: world.random.pick(['#ffb347', '#ff8c1a', '#ffe14a', '#2ee9ff']),
+      });
+    }
+  }
   if (ship.fireCd > 0) ship.fireCd -= dt;
   if (ship.invulnerable > 0) ship.invulnerable -= dt;
   if (ship.shield > 0) ship.shield -= dt;
@@ -288,8 +350,9 @@ function collide(world, events, dt) {
         world.bullets.splice(world.bullets.indexOf(b), 1);
         if (drone.hp <= 0) {
           world.drones.splice(i, 1);
-          world.score += DRONE.score;
-          burst(world, drone.x, drone.y, '#ff4fd8', 24, 260);
+          award(world, DRONE.score, drone.x, drone.y, '#ff3fd4');
+          burst(world, drone.x, drone.y, '#ff3fd4', 42, 340);
+          burst(world, drone.x, drone.y, '#ffffff', 12, 200);
           dropPowerup(world, drone.x, drone.y);
           events |= EVENT_DRONE_DIE;
         }
@@ -410,6 +473,22 @@ export function stepWorld(world, dt, input) {
     p.vy *= Math.exp(-2 * dt);
     p.life -= dt;
     if (p.life <= 0) world.particles.splice(i, 1);
+  }
+  for (let i = world.rings.length - 1; i >= 0; i -= 1) {
+    const ring = world.rings[i];
+    ring.radius += ring.speed * dt;
+    ring.life -= dt;
+    if (ring.life <= 0) world.rings.splice(i, 1);
+  }
+  for (let i = world.popups.length - 1; i >= 0; i -= 1) {
+    const popup = world.popups[i];
+    popup.y -= 46 * dt;
+    popup.life -= dt;
+    if (popup.life <= 0) world.popups.splice(i, 1);
+  }
+  if (world.comboTimer > 0) {
+    world.comboTimer -= dt;
+    if (world.comboTimer <= 0) { world.combo = 1; world.comboChain = 0; }
   }
 
   if (world.over) return 0;
